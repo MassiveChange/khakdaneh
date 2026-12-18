@@ -104,12 +104,6 @@ export function StaffLoginModal({
             </select>
           </div>
 
-          {selectedStaff && (
-            <div className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs leading-5 text-slate-300">
-              {ROLE_PERMISSIONS[selectedStaff.role].description}
-            </div>
-          )}
-
           <div>
             <label
               htmlFor="modal-staff-pin"
@@ -140,10 +134,6 @@ export function StaffLoginModal({
               {error}
             </div>
           )}
-
-          <div className="text-[11px] text-slate-400">
-            پین پیش‌فرض اولیه برای همه نقش‌ها <span dir="ltr" className="font-mono-code text-slate-200">1234</span> است.
-          </div>
 
           <div className="flex items-center justify-end gap-2 pt-1">
             <button

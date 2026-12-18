@@ -1,4 +1,4 @@
-import { Download, Printer } from 'lucide-react';
+import { Award, Download, Printer } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
   AbandonedCart,
@@ -244,6 +244,44 @@ export function ReportsView({
       .filter((a) => a.status !== 'cancelled')
       .reduce((s, a) => s + a.estimatedFeeRials, 0);
 
+    // Staff & Cashier Sales Performance Ranking
+    const staffSalesMap = new Map<
+      string,
+      {
+        name: string;
+        invoiceCount: number;
+        totalSalesRials: number;
+        itemsCount: number;
+        avgTicketRials: number;
+        sharePct: number;
+      }
+    >();
+
+    for (const inv of staffInvoices) {
+      const staffName = inv.issuedByName?.trim() || 'صندوق فروش (ثبت عمومی)';
+      const prev = staffSalesMap.get(staffName) || {
+        name: staffName,
+        invoiceCount: 0,
+        totalSalesRials: 0,
+        itemsCount: 0,
+        avgTicketRials: 0,
+        sharePct: 0,
+      };
+      prev.invoiceCount += 1;
+      prev.totalSalesRials += inv.totalRials;
+      prev.itemsCount += inv.items.reduce((sum, item) => sum + item.quantity, 0);
+      staffSalesMap.set(staffName, prev);
+    }
+
+    const topStaffSales = Array.from(staffSalesMap.values())
+      .map((item) => ({
+        ...item,
+        avgTicketRials:
+          item.invoiceCount > 0 ? Math.round(item.totalSalesRials / item.invoiceCount) : 0,
+        sharePct: staffTotal > 0 ? (item.totalSalesRials / staffTotal) * 100 : 0,
+      }))
+      .sort((a, b) => b.totalSalesRials - a.totalSalesRials);
+
     return {
       count: validInvoices.length,
       grossSales,
@@ -256,6 +294,7 @@ export function ReportsView({
       staffTotal,
       byPayment,
       topProducts,
+      topStaffSales,
       repottingCount: repottingApts.length,
       repottingCompleted: repottingApts.filter((a) => a.status === 'completed').length,
       repottingRevenue,
@@ -334,10 +373,43 @@ export function ReportsView({
     }
 
     if (activeTab === 'store') {
+      const rows: (string | number)[][] = [
+        ['=== رتبه‌بندی عملکرد کارمندان و صندوق‌داران در فروش ===', '', '', '', '', '', ''],
+        [
+          'رتبه',
+          'نام کارمند / صندوق‌دار',
+          'تعداد فاکتورهای صندوق',
+          'تعداد اقلام فروخته‌شده',
+          `مجموع فروش (${unitLabel})`,
+          `میانگین هر فاکتور (${unitLabel})`,
+          'سهم از فروش صندوق',
+        ],
+        ...storeStats.topStaffSales.map((st, idx) => [
+          idx + 1,
+          st.name,
+          st.invoiceCount,
+          st.itemsCount,
+          scale(st.totalSalesRials),
+          scale(st.avgTicketRials),
+          `${st.sharePct.toFixed(1)}%`,
+        ]),
+        ['', '', '', '', '', '', ''],
+        ['=== پرفروش‌ترین محصولات فروشگاه ===', '', '', '', '', '', ''],
+        ['کد کالا', 'نام کالا', 'تعداد فروش', `جمع فروش (${unitLabel})`, '', '', ''],
+        ...storeStats.topProducts.map((tp) => [
+          tp.code,
+          tp.name,
+          tp.qty,
+          scale(tp.revenue),
+          '',
+          '',
+          '',
+        ]),
+      ];
       downloadCsv(
-        `khakdaneh-store-report-${dateTag}.csv`,
-        ['کد کالا', 'نام محصول پرفروش', 'تعداد فروش', `جمع فروش (${unitLabel})`],
-        storeStats.topProducts.map((tp) => [tp.code, tp.name, tp.qty, scale(tp.revenue)]),
+        `khakdaneh-store-and-staff-sales-${dateTag}.csv`,
+        ['گزارش فروش فروشگاه و عملکرد صندوق‌داران'],
+        rows,
       );
       return;
     }
@@ -849,6 +921,102 @@ export function ReportsView({
                         </td>
                         <td className="tabular-nums px-4 py-2.5 font-bold text-emerald-800">
                           {formatPriceDisplay(tp.revenue, currencyUnit)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Top Selling Staff & Cashiers at POS */}
+          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+            <div className="border-b border-slate-200 bg-slate-50 px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <Award className="h-4 w-4 text-amber-600" />
+                  <span>رتبه‌بندی عملکرد کارمندان و صندوق‌داران در فروش</span>
+                </h3>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  شناسایی پرسنلی که بیشترین حجم فروش را در صندوق ثبت کرده‌اند
+                </p>
+              </div>
+              <span className="tabular-nums text-xs font-bold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-lg border border-emerald-200">
+                کل فروش صندوق کارمندان: {formatPriceDisplay(storeStats.staffTotal, currencyUnit)}
+              </span>
+            </div>
+
+            {storeStats.topStaffSales.length === 0 ? (
+              <div className="p-8 text-center text-xs text-slate-500">
+                هنوز فاکتوری توسط کارمندان در صندوق ثبت نشده است.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-right text-xs">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                    <tr>
+                      <th className="px-4 py-3">رتبه</th>
+                      <th className="px-4 py-3">نام کارمند / صندوق‌دار</th>
+                      <th className="px-4 py-3">تعداد فاکتورهای صندوق</th>
+                      <th className="px-4 py-3">تعداد اقلام فروخته‌شده</th>
+                      <th className="px-4 py-3">مجموع مبلغ فروش</th>
+                      <th className="px-4 py-3">میانگین هر فاکتور</th>
+                      <th className="px-4 py-3">سهم از کل فروش صندوق</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {storeStats.topStaffSales.map((staff, idx) => (
+                      <tr key={staff.name + idx} className="hover:bg-slate-50 transition-colors">
+                        <td className="px-4 py-3">
+                          {idx === 0 ? (
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900 border border-amber-300">
+                              <span>🥇 رتبه ۱</span>
+                              <span className="text-[10px] bg-amber-200/90 text-amber-900 font-extrabold px-1.5 py-0.2 rounded-xs">
+                                برترین فروشنده
+                              </span>
+                            </span>
+                          ) : idx === 1 ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-slate-200 px-2.5 py-0.5 text-[11px] font-bold text-slate-800">
+                              <span>🥈 رتبه ۲</span>
+                            </span>
+                          ) : idx === 2 ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
+                              <span>🥉 رتبه ۳</span>
+                            </span>
+                          ) : (
+                            <span className="tabular-nums font-semibold text-slate-500 mr-2">
+                              {formatPersianNumber(idx + 1)}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-bold text-slate-900">{staff.name}</div>
+                        </td>
+                        <td className="tabular-nums px-4 py-3 font-semibold text-slate-800">
+                          {formatPersianNumber(staff.invoiceCount)} فاکتور
+                        </td>
+                        <td className="tabular-nums px-4 py-3 text-slate-700">
+                          {formatPersianNumber(staff.itemsCount)} واحد کالا
+                        </td>
+                        <td className="tabular-nums px-4 py-3 font-bold text-emerald-800 text-sm">
+                          {formatPriceDisplay(staff.totalSalesRials, currencyUnit)}
+                        </td>
+                        <td className="tabular-nums px-4 py-3 text-slate-600">
+                          {formatPriceDisplay(staff.avgTicketRials, currencyUnit)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-2">
+                            <div className="h-2 w-20 overflow-hidden rounded-full bg-slate-100">
+                              <div
+                                className="h-full rounded-full bg-emerald-600"
+                                style={{ width: `${Math.min(100, Math.round(staff.sharePct))}%` }}
+                              />
+                            </div>
+                            <span className="tabular-nums font-semibold text-slate-700">
+                              {formatPersianNumber(staff.sharePct, 1)}٪
+                            </span>
+                          </div>
                         </td>
                       </tr>
                     ))}

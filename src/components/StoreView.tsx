@@ -1,5 +1,6 @@
 import {
   ArrowUpDown,
+  Award,
   Calendar,
   Check,
   Copy,
@@ -222,6 +223,21 @@ export function StoreView({
         ? 0
         : totalRials
       : Math.min(totalRials, toRials(paidInput));
+
+  const staffSalesLeaderboard = useMemo(() => {
+    const staffInvoices = invoices.filter(
+      (i) => i.status !== 'cancelled' && i.origin !== 'kiosk',
+    );
+    const map = new Map<string, { name: string; count: number; totalRials: number }>();
+    for (const inv of staffInvoices) {
+      const name = inv.issuedByName?.trim() || 'صندوق کارمندان';
+      const prev = map.get(name) || { name, count: 0, totalRials: 0 };
+      prev.count += 1;
+      prev.totalRials += inv.totalRials;
+      map.set(name, prev);
+    }
+    return Array.from(map.values()).sort((a, b) => b.totalRials - a.totalRials);
+  }, [invoices]);
 
   const handleQuickCreateCustomer = (e: React.FormEvent) => {
     e.preventDefault();
@@ -855,6 +871,70 @@ export function StoreView({
       ) : (
         /* Issued Invoices List */
         <div className="space-y-4">
+          {/* Top Cashier Sales Leaderboard */}
+          {staffSalesLeaderboard.length > 0 && (
+            <div className="overflow-hidden rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50/70 via-white to-amber-50/40 p-4 shadow-xs">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-amber-200/60 pb-2.5">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500 text-white shadow-xs">
+                    <Award className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <h3 className="text-xs font-bold text-amber-950">
+                      رتبه‌بندی عملکرد پرسنل و فروشندگان صندوق
+                    </h3>
+                    <p className="text-[10px] text-amber-800/80">
+                      ثبت فروش و فاکتورهای صادر شده توسط کارمندان در صندوق فروشگاه
+                    </p>
+                  </div>
+                </div>
+                <span className="tabular-nums rounded-md border border-amber-200 bg-amber-100/80 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                  {formatPersianNumber(staffSalesLeaderboard.length)} کارمند فعال در فروش
+                </span>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                {staffSalesLeaderboard.slice(0, 4).map((seller, idx) => (
+                  <div
+                    key={seller.name}
+                    className={`flex items-center justify-between rounded-lg border p-2.5 transition-shadow hover:shadow-xs ${
+                      idx === 0
+                        ? 'border-amber-300 bg-amber-50/90'
+                        : idx === 1
+                          ? 'border-slate-300 bg-slate-50/90'
+                          : idx === 2
+                            ? 'border-amber-200/80 bg-white'
+                            : 'border-slate-200 bg-white'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-lg shrink-0">
+                        {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : '🎖️'}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="truncate text-xs font-bold text-slate-900">
+                          {seller.name}
+                        </div>
+                        <div className="tabular-nums text-[10px] text-slate-500">
+                          {formatPersianNumber(seller.count)} فاکتور صادرشده
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-left shrink-0">
+                      <span className="tabular-nums text-xs font-bold text-emerald-800 block">
+                        {formatPriceDisplay(seller.totalRials, currencyUnit)}
+                      </span>
+                      {idx === 0 && (
+                        <span className="inline-block text-[9px] font-bold text-amber-900 bg-amber-200/80 px-1 rounded-xs">
+                          بیشترین فروش
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 text-xs">
             <span className="font-semibold text-slate-700">فیلتر فاکتورها:</span>
             <button
